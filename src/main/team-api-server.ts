@@ -1039,14 +1039,6 @@ export class TeamApiServer {
     return this.#lastClientUseAt;
   }
 
-  lastMemberUseElsewhere(memberId: string, sessionId: string): number | null {
-    let last: number | null = null;
-    for (const [other, use] of this.#sessionUse) {
-      if (other !== sessionId && use.memberId === memberId && (last === null || use.at > last)) last = use.at;
-    }
-    return last;
-  }
-
   #recordClientUse(sessionId: string | null, memberId: string, sentClient?: TeamClientUseKind): void {
     const now = Date.now();
     this.#lastClientUseAt = now;
@@ -2770,7 +2762,7 @@ export class TeamApiServer {
   }
 
   #setClientTyping(connection: EventClientState, agentId: string | null): void {
-    this.#recordClientUse(connection.sessionId, connection.memberId);
+    this.#recordClientUse(connection.sessionId);
     const changed = connection.typingAgentId !== agentId;
     connection.typingAgentId = agentId;
     if (connection.typingTimer) clearTimeout(connection.typingTimer);
@@ -2787,7 +2779,7 @@ export class TeamApiServer {
   }
 
   #setClientDirectTyping(connection: EventClientState, recipientMemberId: string | null): void {
-    this.#recordClientUse(connection.sessionId, connection.memberId);
+    this.#recordClientUse(connection.sessionId);
     const previousRecipientId = connection.directTypingRecipientId;
     const changed = previousRecipientId !== recipientMemberId;
     const recipientAlreadyActive = recipientMemberId

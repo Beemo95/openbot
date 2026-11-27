@@ -893,7 +893,7 @@ export class TeamApiServer {
     return this.#lastClientUseAt;
   }
 
-  #recordClientUse(sessionId: string | null): void {
+  #recordClientUse(sessionId: string | null, memberId: string): void {
     const now = Date.now();
     this.#lastClientUseAt = now;
     this.#options.onMemberUse?.(memberId);
@@ -1241,7 +1241,7 @@ export class TeamApiServer {
       if (!authenticated || !token) {
         return this.#json(response, 401, { error: sourceText("error.team.authenticationRequired") });
       }
-      if (isClientUse(method, url.pathname)) this.#recordClientUse(authenticated.sessionId);
+      if (isClientUse(method, url.pathname)) this.#recordClientUse(authenticated.sessionId, authenticated.member.id);
       const context = this.#requestContext(request, response, url, token, authenticated);
       if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.all && this.#options.agentsReady) {
         await runCauseEffect(this.#options.agentsReady());
@@ -2438,7 +2438,7 @@ export class TeamApiServer {
   }
 
   #setClientTyping(connection: EventClientState, agentId: string | null): void {
-    this.#recordClientUse(connection.sessionId);
+    this.#recordClientUse(connection.sessionId, connection.memberId);
     const changed = connection.typingAgentId !== agentId;
     connection.typingAgentId = agentId;
     if (connection.typingTimer) clearTimeout(connection.typingTimer);
@@ -2455,7 +2455,7 @@ export class TeamApiServer {
   }
 
   #setClientDirectTyping(connection: EventClientState, recipientMemberId: string | null): void {
-    this.#recordClientUse(connection.sessionId);
+    this.#recordClientUse(connection.sessionId, connection.memberId);
     const previousRecipientId = connection.directTypingRecipientId;
     const changed = previousRecipientId !== recipientMemberId;
     const recipientAlreadyActive = recipientMemberId

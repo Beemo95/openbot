@@ -3082,6 +3082,7 @@ try {
       library: () => templateLibrary,
       installLocal: (input) => templateSkillService.installLocal(input),
     },
+    undefined,
     publicFetch,
   );
 

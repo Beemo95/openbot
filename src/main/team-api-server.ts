@@ -2762,7 +2762,7 @@ export class TeamApiServer {
   }
 
   #setClientTyping(connection: EventClientState, agentId: string | null): void {
-    this.#recordClientUse(connection.sessionId);
+    this.#recordClientUse(connection.sessionId, connection.memberId);
     const changed = connection.typingAgentId !== agentId;
     connection.typingAgentId = agentId;
     if (connection.typingTimer) clearTimeout(connection.typingTimer);
@@ -2779,7 +2779,7 @@ export class TeamApiServer {
   }
 
   #setClientDirectTyping(connection: EventClientState, recipientMemberId: string | null): void {
-    this.#recordClientUse(connection.sessionId);
+    this.#recordClientUse(connection.sessionId, connection.memberId);
     const previousRecipientId = connection.directTypingRecipientId;
     const changed = previousRecipientId !== recipientMemberId;
     const recipientAlreadyActive = recipientMemberId

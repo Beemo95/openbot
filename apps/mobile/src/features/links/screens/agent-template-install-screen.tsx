@@ -1,3 +1,4 @@
+import { OPENBOT_AGENT_TEMPLATE_ORIGIN } from "@openbot/contracts/agent-template-links";
 import { type AgentTemplateDetail, canAdministerServer, type RoutineSchedule } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useQuery } from "@tanstack/react-query";
@@ -49,14 +50,13 @@ function AgentTemplateInstall({ request }: { request?: string }) {
     forgetIncomingLink(request);
   }, [request]);
   const templateId = link.kind === "template" ? link.templateId : null;
-  const apiUrl = session?.apiUrl ?? null;
   const template = useQuery({
-    queryKey: queryKeys.agentTemplate(apiUrl, templateId),
+    queryKey: queryKeys.agentTemplate(OPENBOT_AGENT_TEMPLATE_ORIGIN, templateId),
     queryFn: ({ signal }) => {
-      if (!apiUrl || !templateId) throw new AgentTemplateNotFoundError();
-      return loadAgentTemplate(apiUrl, templateId, signal);
+      if (!templateId) throw new AgentTemplateNotFoundError();
+      return loadAgentTemplate(templateId, signal);
     },
-    enabled: apiUrl !== null && templateId !== null,
+    enabled: session !== null && templateId !== null,
     // Not cached: after an unpublish no copy may still show the instructions.
     gcTime: 0,
     retry: false,
@@ -179,7 +179,7 @@ function AgentTemplateInstall({ request }: { request?: string }) {
       ) : null}
       {detail ? (
         <View className="gap-6">
-          <TemplatePreview detail={detail} apiUrl={apiUrl} />
+          <TemplatePreview detail={detail} />
           <Cascade step={4}>
             <ServerChoices
               servers={managed}
@@ -240,10 +240,10 @@ function TemplateMessage({ title, description }: { title: string; description: s
   );
 }
 
-function TemplatePreview({ detail, apiUrl }: { detail: AgentTemplateDetail; apiUrl: string | null }) {
+function TemplatePreview({ detail }: { detail: AgentTemplateDetail }) {
   const { t } = useText();
-  // The account service sends the avatar as a path on its own origin.
-  const avatarUrl = detail.avatarUrl && apiUrl ? new URL(detail.avatarUrl, apiUrl).toString() : null;
+  // Public template images use the same origin as the shared template.
+  const avatarUrl = detail.avatarUrl ? new URL(detail.avatarUrl, OPENBOT_AGENT_TEMPLATE_ORIGIN).toString() : null;
   return (
     <>
       <Cascade step={0}>

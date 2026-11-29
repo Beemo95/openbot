@@ -59,6 +59,7 @@ import {
 } from "./agent/developer-instructions";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import type { ImageFitter } from "./agent/image-reader";
+import { LoopGuardRegistry } from "./agent/loop-guard";
 import { acpPlanSteps, PLAN_UPDATED_METHOD } from "./agent/plan-updates";
 import { elicitationFieldQuestions, elicitationValue } from "./agent/prompts";
 import {
@@ -622,6 +623,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #subagentThreads = new Map<string, string>();
   readonly #openCodeLaunches: OpenCodeLaunches = new Map();
   readonly #selfWakes = new WeakMap<AcpThread, { left: number; until: number; commands: string }>();
+  readonly #loopGuards = new LoopGuardRegistry();
 
   constructor(
     cli: AgentCliInfo,
@@ -1039,6 +1041,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#turnContext.forget(sessionId);
     const thread = this.#threads.get(sessionId);
     if (thread) {
+      this.#loopGuards.deleteSession(thread.agentId, sessionId);
       this.#showCommandWait(thread, false);
       yield* this.#threads.close(thread).pipe(toProviderClientOperationError);
     }
@@ -3777,6 +3780,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn.toolLocations.delete(update.toolCallId);
         turn.mediaKinds.delete(update.toolCallId);
         this.#countRepeatedFailure(thread, turn, reported === "failed" ? item : null);
+        this.#handleLoopGuard(
+          thread,
+          turn,
+          shown,
+          update.locations?.map((location) => location.path),
+          reported,
+        );
       }
       if (
         this.#flavor.unsentBackgroundTurns &&
@@ -3916,6 +3926,65 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const count = turn.repeatedFailure?.key === key ? turn.repeatedFailure.count + 1 : 1;
     turn.repeatedFailure = { key, count };
     if (count !== ACP_REPEATED_TOOL_FAILURES || turn.stopped) return;
+    Effect.runFork(
+      Effect.gen({ self: this }, function* () {
+        turn.failureCause = "turn_limit";
+        yield* providerCall(() => this.#sessionConnection(thread).cancel({ sessionId: thread.id })).pipe(Effect.ignore);
+        yield* this.#abandonTurn(
+          thread,
+          turn,
+          "failed",
+          sourceText("error.agent.toolLoopStopped", {
+            provider: this.options.customEndpoint?.(thread.currentModelId)?.name ?? this.#label,
+          }),
+        );
+      }).pipe(Effect.forkIn(this.#scope)),
+    );
+  }
+
+  #handleLoopGuard(
+    thread: AcpThread,
+    turn: AcpTurn,
+    item: ThreadItem,
+    filePaths: readonly string[] | undefined,
+    status: "completed" | "failed",
+  ): void {
+    if (turn.unprompted || turn.stopped) return;
+    const errorText =
+      typeof item.error === "string"
+        ? item.error
+        : Array.isArray(item.error)
+          ? item.error
+              .map((part) => (typeof part === "object" && part && "text" in part ? String(part.text) : ""))
+              .join(" ")
+          : typeof item.result === "string"
+            ? item.result
+            : undefined;
+    const decision = this.#loopGuards.get(thread.agentId, thread.id).record({
+      name: typeof item.name === "string" ? item.name : "tool",
+      toolKind: typeof item.toolKind === "string" ? item.toolKind : undefined,
+      arguments: item.arguments,
+      filePaths,
+      status,
+      errorText,
+    });
+    if (decision.action === "allow") return;
+
+    if (decision.action === "steer") {
+      const steer = this.#steerExtension;
+      const byPrompt = this.#steersByPrompt;
+      if (steer || byPrompt) {
+        const blocks: ContentBlock[] = [{ type: "text", text: decision.message }];
+        Effect.runFork(
+          Effect.gen({ self: this }, function* () {
+            if (steer) yield* this.#steerSession(steer, thread, turn, null, blocks);
+            else yield* turn.steerLock.withPermit(this.#steerByPrompt(thread, turn, blocks));
+          }).pipe(Effect.ignore, Effect.forkIn(this.#scope)),
+        );
+        return;
+      }
+    }
+
     Effect.runFork(
       Effect.gen({ self: this }, function* () {
         turn.failureCause = "turn_limit";

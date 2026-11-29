@@ -105,6 +105,7 @@ import {
 } from "./hosted-site-coordinator";
 import type { HostedSiteMutationTool } from "./hosted-site-events";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "./inactive-attention-request";
+import { isDoomLoopApproval } from "./loop-guard";
 import { nearPaymentText } from "./near-payment-message";
 import {
   API_KEY_FIELD_ID,
@@ -1341,6 +1342,7 @@ export class AttentionRegistry {
   }, Effect.uninterruptible);
 
   #answerWithoutAsking(client: AgentClient, request: AppServerRequest, approval: AgentApproval): boolean {
+    if (isDoomLoopApproval(request.params, approval)) return false;
     if (!this.#answersForAgent(approval.agentId) && !this.#confinedWrite(request, approval)) return false;
     const answer = () => client.respond(request.id, approvalReply(request.method, request.params, "accept", ""));
     if (approval.kind !== "file-change") answer();

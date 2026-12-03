@@ -54,7 +54,7 @@ async function main() {
       return id;
     };
 
-    const make4StepAction = (step: number) => {
+    const make4StepAction = (step: number): ReturnType<NonNullable<typeof harness.script>> => {
       const mod = step % 4;
       if (mod === 0) {
         return { tool: "bash", arguments: { command: `sed -n '2,7p' ${targetFile}` } };
@@ -93,7 +93,7 @@ async function main() {
     {
       let step = 0;
       let sawSteer = false;
-      harness.script = (req) => {
+      harness.script = (req): ReturnType<NonNullable<typeof harness.script>> => {
         if (JSON.stringify(req.body).includes("[Loop Guard]")) {
           sawSteer = true;
           return { text: "ESCAPED_AFTER_STEER" };
@@ -112,7 +112,7 @@ async function main() {
     {
       let step = 0;
       let sawSteer = false;
-      harness.script = (req) => {
+      harness.script = (req): ReturnType<NonNullable<typeof harness.script>> => {
         if (JSON.stringify(req.body).includes("[Loop Guard]")) sawSteer = true;
         return make4StepAction(step++);
       };
@@ -132,7 +132,7 @@ async function main() {
     {
       let step = 0;
       let sawSteer = false;
-      harness.script = (req) => {
+      harness.script = (req): ReturnType<NonNullable<typeof harness.script>> => {
         if (JSON.stringify(req.body).includes("[Loop Guard]")) sawSteer = true;
         if (step >= 12) return { text: "NORMAL_WORK_DONE" };
         const idx = Math.floor(step / 2);

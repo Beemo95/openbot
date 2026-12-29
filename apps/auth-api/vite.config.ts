@@ -65,7 +65,13 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
       host: readApiHost(process.env.OPENBOT_API_HOST),
       port,
       strictPort: true,
-      allowedHosts: [".openbot.localhost", ".trycloudflare.com"],
+      allowedHosts: [".openbot.localhost", ".trycloudflare.com", ".ifbuyz.com"],
+    },
+    preview: {
+      host: readApiHost(process.env.OPENBOT_API_HOST),
+      port,
+      strictPort: true,
+      allowedHosts: [".ifbuyz.com"],
     },
     plugins: [
       developmentLanGuard(),
@@ -82,8 +88,10 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
               services: [{ binding: "LANDING", service: "openbot-landing" }],
             };
           }
-          if (command === "serve") {
+          if (command === "serve" || process.env.OPENBOT_SMTP_VIA_NODE === "1") {
             config.services = config.services?.filter((service) => service.binding !== "EMAIL_RELAY");
+          }
+          if (command === "serve") {
             config.durable_objects.bindings.push(
               { name: "LIVE_SITES", class_name: "LiveSite", script_name: "openbot-site-router" },
               { name: "LIVE_ROOMS", class_name: "LiveRoom", script_name: "openbot-site-router" },

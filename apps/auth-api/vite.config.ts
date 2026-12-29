@@ -60,7 +60,13 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
       host: readApiHost(process.env.OPENBOT_API_HOST),
       port,
       strictPort: true,
-      allowedHosts: [".openbot.localhost", ".trycloudflare.com"],
+      allowedHosts: [".openbot.localhost", ".trycloudflare.com", ".ifbuyz.com"],
+    },
+    preview: {
+      host: readApiHost(process.env.OPENBOT_API_HOST),
+      port,
+      strictPort: true,
+      allowedHosts: [".ifbuyz.com"],
     },
     plugins: [
       developmentLanGuard(),
@@ -76,7 +82,8 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
               services: [{ binding: "LANDING", service: "openbot-landing" }],
             };
           }
-          if (command === "serve") {
+          // Self-hosted builds can use local SMTP instead of a relay Worker.
+          if (command === "serve" || process.env.OPENBOT_SMTP_VIA_NODE === "1") {
             config.services = config.services?.filter((service) => service.binding !== "EMAIL_RELAY");
           }
           return { vars: { ...config.vars, ...localRuntimeVars } };

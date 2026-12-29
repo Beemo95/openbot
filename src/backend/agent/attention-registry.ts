@@ -125,6 +125,7 @@ import {
 } from "./hosted-site-coordinator";
 import type { HostedSiteMutationTool } from "./hosted-site-events";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest, UnlistedPromptAnswer } from "./inactive-attention-request";
+import { isDoomLoopApproval } from "./loop-guard";
 import { nearPaymentText } from "./near-payment-message";
 import { openBotToolResult } from "./openbot-tool-result";
 import { isPlanApprovalRequest } from "./plan-approval";
@@ -2128,6 +2129,7 @@ export class AttentionRegistry {
     approval: AgentApproval,
     appTool: string | undefined,
   ): boolean {
+    if (isDoomLoopApproval(request.params, approval)) return false;
     if (
       !this.#answersForAgent(approval.agentId) &&
       !this.#confinedWrite(request, approval) &&

@@ -20,6 +20,7 @@ import { shownFailureDetail } from "./acp-flavor";
 import { endpointConnectionFailure } from "./acp-flavor-opencode";
 import { CONTEXT_COMPACTION_THRESHOLD } from "./agent/context-compaction";
 import { withoutTurnContext } from "./agent/developer-instructions";
+import { LoopGuardRegistry } from "./agent/loop-guard";
 import { secretElicitationField } from "./agent/prompts";
 import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-diagnostics";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
@@ -362,6 +363,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   readonly turnContext = true;
   readonly imageInput = (): boolean => true;
   readonly #turnContext = new TurnContext();
+  readonly #loopGuards = new LoopGuardRegistry();
   readonly provider: "pi" | KeyOnlyProviderId;
   readonly #bridge = new LocalMcpBridge();
   readonly #requests = new PendingServerRequests((request) => this.emit("request", request));
@@ -579,6 +581,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     this.#threads.delete(id);
     this.#released.delete(id);
     this.#turnContext.forget(id);
+    this.#loopGuards.deleteSession(mcpAgentParam(thread.params) ?? null, id);
   });
 
   readonly releaseIdleThreads = Effect.fn("PiAgentClient.releaseIdleThreads")(function* (this: PiAgentClient) {
@@ -1773,10 +1776,14 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           : {}),
       };
       turn.items.set(id, item);
+      const filePaths = piToolFilePaths(item.tool, item.arguments, thread.cwd);
       this.#notify(done ? "item/completed" : "item/started", thread, {
         item,
-        filePaths: piToolFilePaths(item.tool, item.arguments, thread.cwd),
+        filePaths,
       });
+      if (done) {
+        this.#handleLoopGuard(thread, turn, item, filePaths, record.isError === true ? "failed" : "completed");
+      }
     }
   }
 
@@ -1790,6 +1797,50 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         reason: getString(record, "reason"),
         error: failure,
       });
+  }
+
+  #handleLoopGuard(
+    thread: PiThread,
+    turn: PiTurn,
+    item: ThreadItem,
+    filePaths: readonly string[] | undefined,
+    status: "completed" | "failed",
+  ): void {
+    if (turn.unprompted || turn.stopped || turn.finishing) return;
+    const errorText =
+      status === "failed"
+        ? (item.contentItems as Array<{ text?: string }> | undefined)?.map((c) => c.text ?? "").join(" ")
+        : undefined;
+    const decision = this.#loopGuards.get(mcpAgentParam(thread.params) ?? null, thread.id).record({
+      name: typeof item.tool === "string" ? item.tool : "tool",
+      arguments: item.arguments,
+      filePaths,
+      status,
+      errorText,
+    });
+    if (decision.action === "allow") return;
+
+    if (decision.action === "steer") {
+      Effect.runFork(
+        thread.rpc
+          .request({ type: "steer", message: decision.message }, this.options.requestTimeoutMs)
+          .pipe(Effect.ignore, Effect.forkIn(this.#scope)),
+      );
+      return;
+    }
+
+    Effect.runFork(
+      Effect.gen({ self: this }, function* () {
+        turn.failureCause = "turn_limit";
+        yield* thread.rpc.request({ type: "abort" }).pipe(Effect.ignore);
+        yield* this.#finish(
+          thread,
+          "failed",
+          sourceText("error.agent.toolLoopStopped", { provider: agentProviderName(this.provider) }),
+          "turn_limit",
+        );
+      }).pipe(Effect.forkIn(this.#scope)),
+    );
   }
 
   readonly #finish = Effect.fn("PiAgentClient.finishTurn")(function* (

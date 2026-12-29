@@ -11,7 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   AgentAccessFields,
@@ -226,6 +226,7 @@ function AgentForm({
   const [photo, setPhoto] = useState<AgentPhotoDraft | null | undefined>();
   const [pickingPhoto, setPickingPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [finished, setFinished] = useState(false);
   const pending = useRef(false);
   const { failure, fail, clear } = useSaveFailure();
   const { queryKey: accountsKey, accounts: hostAccounts } = useProviderAccounts(agent, available && page === "runtime");
@@ -270,7 +271,11 @@ function AgentForm({
       title.length <= INPUT_LIMITS.agentTitle &&
       !instructionsTooLong(description));
 
-  useDiscardGuard(dirty || saving || pickingPhoto, { busy: () => pending.current || pickingPhoto });
+  useDiscardGuard(!finished && (dirty || saving || pickingPhoto), { busy: () => pending.current || pickingPhoto });
+
+  useEffect(() => {
+    if (finished) router.back();
+  }, [finished]);
 
   function change(value: AgentEdits) {
     setEdits((current) => ({ ...current, ...value }));
@@ -364,6 +369,7 @@ function AgentForm({
         setPhoto(undefined);
       }
       void haptics.notification("success");
+      setFinished(true);
     } catch (cause) {
       fail(cause, errorMessage(cause, t("mobile.agent.edit.failed")));
     } finally {

@@ -109,6 +109,7 @@ import {
 } from "./agent/developer-instructions";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import { damagedPictureNote, type ImageFitter } from "./agent/image-reader";
+import { LoopGuardRegistry } from "./agent/loop-guard";
 import { readableToolName } from "./agent/mcp-asker";
 import { onlyAnnouncesNextStep } from "./agent/plan-continuation";
 import { acpPlanSteps, PLAN_UPDATED_METHOD, type PlanUpdateStep } from "./agent/plan-updates";
@@ -1416,6 +1417,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #subagentThreads = new Map<string, string>();
   readonly #openCodeLaunches = new Map<string, OpenCodeLaunches>();
   readonly #selfWakes = new WeakMap<AcpThread, { left: number; until: number; commands: string }>();
+  readonly #loopGuards = new LoopGuardRegistry();
 
   constructor(
     cli: AgentCliInfo,
@@ -2046,6 +2048,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       stoppedUnsentPrompts.delete(sessionId);
     }
     if (thread) {
+      this.#loopGuards.deleteSession(thread.agentId, sessionId);
       this.#showCommandWait(thread, false);
       yield* this.#threads.close(thread).pipe(toProviderClientOperationError);
     }
@@ -7657,6 +7660,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn.mediaKinds.delete(update.toolCallId);
         const failed = reported === "failed" && !withoutResult;
         this.#countRepeatedStep(thread, turn, update.toolCallId, item, update.content, failed);
+        if (!withoutResult) {
+          this.#handleLoopGuard(
+            thread,
+            turn,
+            shown,
+            update.locations?.map((location) => location.path),
+            reported,
+          );
+        }
       }
       if (
         this.#flavor.unsentBackgroundTurns &&
@@ -8268,6 +8280,65 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turn.stopped) return;
     yield* this.#abandonTurn(thread, turn, "failed", usageLimitFailure(turn));
   });
+
+  #handleLoopGuard(
+    thread: AcpThread,
+    turn: AcpTurn,
+    item: ThreadItem,
+    filePaths: readonly string[] | undefined,
+    status: "completed" | "failed",
+  ): void {
+    if (turn.unprompted || turn.stopped) return;
+    const errorText =
+      typeof item.error === "string"
+        ? item.error
+        : Array.isArray(item.error)
+          ? item.error
+              .map((part) => (typeof part === "object" && part && "text" in part ? String(part.text) : ""))
+              .join(" ")
+          : typeof item.result === "string"
+            ? item.result
+            : undefined;
+    const decision = this.#loopGuards.get(thread.agentId, thread.id).record({
+      name: typeof item.name === "string" ? item.name : "tool",
+      toolKind: typeof item.toolKind === "string" ? item.toolKind : undefined,
+      arguments: item.arguments,
+      filePaths,
+      status,
+      errorText,
+    });
+    if (decision.action === "allow") return;
+
+    if (decision.action === "steer") {
+      const steer = this.#steerExtension;
+      const byPrompt = this.#steersByPrompt;
+      if (steer || byPrompt) {
+        const blocks: ContentBlock[] = [{ type: "text", text: decision.message }];
+        Effect.runFork(
+          Effect.gen({ self: this }, function* () {
+            if (steer) yield* this.#steerSession(steer, thread, turn, null, blocks);
+            else yield* turn.steerLock.withPermit(this.#steerByPrompt(thread, turn, blocks, false, null));
+          }).pipe(Effect.ignore, Effect.forkIn(this.#scope)),
+        );
+        return;
+      }
+    }
+
+    Effect.runFork(
+      Effect.gen({ self: this }, function* () {
+        turn.failureCause = "turn_limit";
+        yield* providerCall(() => this.#sessionConnection(thread).cancel({ sessionId: thread.id })).pipe(Effect.ignore);
+        yield* this.#abandonTurn(
+          thread,
+          turn,
+          "failed",
+          sourceText("error.agent.toolLoopStopped", {
+            provider: this.options.customEndpoint?.(thread.currentModelId)?.name ?? this.#label,
+          }),
+        );
+      }).pipe(Effect.forkIn(this.#scope)),
+    );
+  }
 
   readonly #abandonTurn = Effect.fn("AcpAgentClient.abandonTurn")(function* (
     this: AcpAgentClient,

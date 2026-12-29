@@ -1,7 +1,8 @@
 name: Build Android APK
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [build/bmo-apk-0969-f6ed505]
 
 permissions:
   contents: write
@@ -17,6 +18,7 @@ jobs:
       - name: Check out branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: f6ed505cf5aa42a06f1c417b8e04f94c04dd9bea
           persist-credentials: false
 
       - name: Free runner disk
@@ -68,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: android-apk-${{ github.run_id }}-${{ github.run_attempt }}
-          RELEASE_COMMIT: ${{ github.sha }}
+          RELEASE_COMMIT: f6ed505cf5aa42a06f1c417b8e04f94c04dd9bea
         run: |
           gh release create "$RELEASE_TAG" "$RUNNER_TEMP/openbot.apk" \
             --target "$RELEASE_COMMIT" \

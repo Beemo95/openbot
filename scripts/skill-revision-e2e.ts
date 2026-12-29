@@ -149,6 +149,7 @@ async function templateScenarios(
     {
       listTemplateSkills: () => Effect.succeed([]),
       installVersion: (input) => Effect.sync(() => marketplaceInstalls.push(input.skillId)),
+      installPublicVersion: () => Effect.die("This test uses the configured account catalog."),
       library: () => library,
       installLocal: (input) =>
         failInstall

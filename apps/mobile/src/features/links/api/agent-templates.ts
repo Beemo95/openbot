@@ -10,15 +10,15 @@ export class AgentTemplateNotFoundError extends Error {
   }
 }
 
-export async function loadAgentTemplate(
-  templateId: string,
-  signal?: AbortSignal,
-): Promise<AgentTemplateDetail> {
+export async function loadAgentTemplate(templateId: string, signal?: AbortSignal): Promise<AgentTemplateDetail> {
   return withRequestTimeout(async (signal) => {
-    const response = await fetch(new URL(`/v1/agent-templates/${encodeURIComponent(templateId)}`, OPENBOT_AGENT_TEMPLATE_ORIGIN).toString(), {
-      credentials: "omit",
-      signal,
-    });
+    const response = await fetch(
+      new URL(`/v1/agent-templates/${encodeURIComponent(templateId)}`, OPENBOT_AGENT_TEMPLATE_ORIGIN).toString(),
+      {
+        credentials: "omit",
+        signal,
+      },
+    );
     if (response.status === 404) throw new AgentTemplateNotFoundError();
     if (!response.ok) throw new Error(currentText().t("mobile.link.template.error.loadFailed"));
     const detail = decodeAgentTemplateDetail(await response.json());

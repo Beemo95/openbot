@@ -327,7 +327,8 @@ export class AgentTemplateService {
           for (const skill of skills) {
             if (skill.kind === "marketplace") {
               const install = { agentId: agent.id, skillId: skill.skillId, versionId: skill.versionId };
-              if (loaded.source === "public") yield* this.skills.installPublicVersion(install).pipe(toAgentTemplateFailure);
+              if (loaded.source === "public")
+                yield* this.skills.installPublicVersion(install).pipe(toAgentTemplateFailure);
               else yield* this.skills.installVersion(install).pipe(toAgentTemplateFailure);
               continue;
             }

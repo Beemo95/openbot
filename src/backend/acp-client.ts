@@ -6810,7 +6810,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         Effect.runFork(
           Effect.gen({ self: this }, function* () {
             if (steer) yield* this.#steerSession(steer, thread, turn, null, blocks);
-            else yield* turn.steerLock.withPermit(this.#steerByPrompt(thread, turn, blocks));
+            else yield* turn.steerLock.withPermit(this.#steerByPrompt(thread, turn, blocks, false));
           }).pipe(Effect.ignore, Effect.forkIn(this.#scope)),
         );
         return;

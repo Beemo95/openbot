@@ -61,6 +61,7 @@ const service = new AgentTemplateService(
         { kind: "embedded", slug: "trip-planner", name: SKILL_NAME, markdown: skillMarkdown },
       ]),
     installVersion: unused,
+    installPublicVersion: unused,
     library: unused,
     installLocal: unused,
   },

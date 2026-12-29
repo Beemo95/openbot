@@ -153,7 +153,9 @@ const liveActivity = new LiveActivityPushService({
 const signInWaits = new ProviderSignInWaits((agentId) => agentId === AGENT_A || agentId === AGENT_B);
 
 const followUps = new EventEmitter<{ changed: [string, FollowUpsEvent, readonly FollowUpPost[], string?] }>();
+let desktopInUse = false;
 const phones: PushNotificationService = new PushNotificationService({
+  notifyDuringDesktopUse: true,
   followUps: {
     subscribe(listener) {
       followUps.on("changed", listener);
@@ -177,7 +179,7 @@ const phones: PushNotificationService = new PushNotificationService({
   hiddenAgentIds: () => new Set(),
   memberActive: (memberId) => memberId === MEMBER,
   lastUseElsewhere: () => null,
-  atHostComputer: () => false,
+  atHostComputer: () => desktopInUse,
   liveActivityShows: (sessionId, subject, alert, startedAt) =>
     liveActivity.showsEvent(sessionId, subject, alert, startedAt),
   replyNotificationSettled: (sessionId) => liveActivity.replyNotificationSettled(sessionId),
@@ -342,6 +344,18 @@ let passed = false;
 let error: string | undefined;
 try {
   phones.start();
+
+  await step("BMO sends to an away Android phone while the desktop is in use", async () => {
+    desktopInUse = true;
+    try {
+      registerAndroid(true);
+      const from = sent.length;
+      events.emit("event", reply(AGENT_B, "bmo-desktop-active"));
+      assert.deepEqual(await sendsUntil(ANDROID, from, `reply ${AGENT_B}`), [`reply ${AGENT_B}`]);
+    } finally {
+      desktopInUse = false;
+    }
+  });
 
   await step("Only a supported phone of the correct member receives a private follow-up alert", async () => {
     const from = sent.length;

@@ -164,6 +164,7 @@ interface PushNotificationOptions {
   memberActive(memberId: string): boolean;
   lastUseElsewhere(memberId: string, sessionId: string): number | null;
   awayAfterMs?: number;
+  notifyDuringDesktopUse?: boolean;
   memberLevels?(memberId: string): {
     server: ServerNotificationLevel | null;
     agents: ReadonlyMap<string, ServerNotificationLevel>;
@@ -917,6 +918,8 @@ export class PushNotificationService {
     }
     if (agentId !== null && this.#options.hiddenAgentIds(protocol, registration.capabilities, memberId).has(agentId))
       return false;
+    // BMO phone delivery keeps eligibility checks but does not depend on desktop activity.
+    if (this.#options.notifyDuringDesktopUse) return true;
     const rules = this.#options.memberRules?.(memberId) ?? null;
     const awayAfterMs = rules ? notificationRulesAwayAfterMs(rules) : this.#awayAfterMs;
     if (awayAfterMs === null) return true;

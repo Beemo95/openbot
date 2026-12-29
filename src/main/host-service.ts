@@ -551,6 +551,7 @@ export class HostService extends EventEmitter<HostEvents> {
               return member !== null && !member.disabled;
             },
             lastUseElsewhere: (memberId, sessionId) => this.#api.lastMemberUseElsewhere(memberId, sessionId),
+            notifyDuringDesktopUse: true,
             ...(options.awayAfterMs === undefined ? {} : { awayAfterMs: options.awayAfterMs }),
             atHostComputer: (memberId, event, awayAfterMs) =>
               memberId === options.store.getOwnerMemberId() &&

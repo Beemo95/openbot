@@ -168,11 +168,15 @@ const failedTasks = new Set<string>();
 let memberRules: NotificationRules | null = null;
 let usedElsewhereAt: number | null = null;
 let computerInUse = false;
+let notifyWhileDesktopInUse = false;
 const phones: PushNotificationService = new PushNotificationService({
   channelFailures,
   failedChannelWork: ({ taskId, agentId }) =>
     failedTasks.has(taskId) ? { channel: { id: "channel-1", name: "Launch" }, threadId: `channel-${agentId}` } : null,
   memberRules: () => memberRules,
+  get notifyDuringDesktopUse() {
+    return notifyWhileDesktopInUse;
+  },
   followUps: {
     subscribe(listener) {
       followUps.on("changed", listener);
@@ -368,6 +372,20 @@ let passed = false;
 let error: string | undefined;
 try {
   phones.start();
+
+  await step("BMO sends to an away Android phone while the desktop is in use", async () => {
+    computerInUse = true;
+    notifyWhileDesktopInUse = true;
+    try {
+      registerAndroid(true);
+      const from = sent.length;
+      events.emit("event", reply(AGENT_B, "bmo-desktop-active"));
+      assert.deepEqual(await sendsUntil(ANDROID, from, `reply ${AGENT_B}`), [`reply ${AGENT_B}`]);
+    } finally {
+      notifyWhileDesktopInUse = false;
+      computerInUse = false;
+    }
+  });
 
   await step("Only a supported phone of the correct member receives a private follow-up alert", async () => {
     const from = sent.length;

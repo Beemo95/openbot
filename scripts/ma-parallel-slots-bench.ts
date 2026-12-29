@@ -55,7 +55,7 @@ async function main() {
           name: "A08",
           contextWindow: 262144,
           maxOutput: 16384,
-          inputs: ["image", "pdf"],
+          inputs: ["image", "pdf"] as ("image" | "pdf")[],
         },
       ],
     },
